@@ -1,0 +1,6 @@
+rapidocr-onnxruntime
+pymupdf
+python-docx
+openpyxl
+opencv-python-headless
+numpy

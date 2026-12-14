@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本地离线 OCR 办公工作台 v2.0 · PDF转Word & 发票转Excel</title>
+<style>
+  :root {
+    --bg: #050914;
+    --bg-dot: rgba(148, 163, 184, 0.08);
+    --surface: rgba(15, 23, 42, 0.72);
+    --surface-solid: #0f172a;
+    --surface-2: rgba(30, 41, 59, 0.58);
+    --border: rgba(148, 163, 184, 0.16);
+    --border-hi: rgba(56, 189, 248, 0.45);
+    --text: #f8fafc;
+    --text-2: #cbd5e1;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #818cf8;
+    --green: #34d399;
+    --gold: #fbbf24;
+    --red: #f87171;
+    --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    --input-bg: rgba(9, 14, 28, 0.75);
+  }
+  [data-theme="light"] {
+    --bg: #f4f7fb;
+    --bg-dot: rgba(15, 23, 42, 0.06);
+    --surface: rgba(255, 255, 255, 0.88);
+    --surface-solid: #ffffff;
+    --surface-2: rgba(241, 245, 249, 0.9);
+    --border: rgba(15, 23, 42, 0.10);
+    --border-hi: rgba(2, 132, 199, 0.45);
+    --text: #0f172a;
+    --text-2: #334155;
+    --muted: #64748b;
+    --accent: #0284c7;
+    --accent-2: #4f46e5;
+    --green: #059669;
+    --gold: #d97706;
+    --red: #dc2626;
+    --shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+    --input-bg: #f8fafc;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+    background-color: var(--bg);
+    background-image:
+      radial-gradient(ellipse 75% 45% at 15% -5%, rgba(56, 189, 248, 0.18), transparent 60%),
+      radial-gradient(ellipse 65% 45% at 88% 5%, rgba(129, 140, 248, 0.16), transparent 60%),
+      radial-gradient(var(--bg-dot) 1.2px, transparent 1.2px);
+    background-size: 100% 100%, 100% 100%, 26px 26px;
+    color: var(--text);
+    min-height: 100vh;
+    transition: background-color .25s, color .25s;
+  }
+
+  .container { max-width: 1360px; margin: 0 auto; padding: 22px 26px 48px; }
+
+  /* 顶部磨砂导航栏 */
+  .topbar {
+    position: sticky; top: 14px; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
+    padding: 12px 20px;
+    background: var(--surface);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+    margin-bottom: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 13px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: linear-gradient(135deg, #0284c7 0%, #38bdf8 55%, #818cf8 100%);
+    display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 15px;
+    box-shadow: 0 8px 22px rgba(56, 189, 248, 0.35);
+    letter-spacing: .5px;
+  }
+  .brand-title { font-size: 18px; font-weight: 800; letter-spacing: .3px; display: flex; align-items: center; gap: 8px; }
+  .ver-pill {
+    font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+  .brand-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* 分段模式切换器 */
+  .nav-tabs {
+    display: flex; gap: 6px; padding: 5px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px;
+  }
+  .nav-tab {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 20px; border-radius: 10px; font-size: 14px; font-weight: 700;
+    cursor: pointer; color: var(--muted); transition: all .2s; user-select: none;
+  }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.on {
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    color: #031324;
+    box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+  }
+  .nav-tab svg { width: 17px; height: 17px; }
+
+  .top-right { display: flex; align-items: center; gap: 10px; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(52, 211, 153, 0.38); color: var(--green);
+  }
+  .pulse-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.7);
+    animation: pulse-ring 2s infinite;
+  }
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.65); }
+    70% { box-shadow: 0 0 0 8px rgba(52, 211, 153, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+  }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 11px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text-2); cursor: pointer;
+    display: grid; place-items: center; transition: .18s;
+  }
+  .icon-btn:hover { border-color: var(--border-hi); color: var(--accent); transform: translateY(-1px); }
+
+  /* 拖拽上传 Hero 区 */
+  .upload-card {
+    position: relative; overflow: hidden;
+    background: var(--surface); backdrop-filter: blur(16px);
+    border: 2px dashed rgba(56, 189, 248, 0.35);
+    border-radius: 22px; padding: 38px 28px; text-align: center;
+    cursor: pointer; transition: all .22s ease; margin-bottom: 22px;
+    box-shadow: var(--shadow);
+  }
+  .upload-card::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.10), transparent 68%);
+  }
+  .upload-card:hover, .upload-card.drag {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 22px 55px rgba(14, 165, 233, 0.18);
+  }
+  .upload-icon {
+    width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 18px;
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.22), rgba(129, 140, 248, 0.22));
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    display: grid; place-items: center; color: var(--accent);
+  }
+  .upload-title { font-size: 22px; font-weight: 800; margin-bottom: 8px; letter-spacing: .3px; }
+  .upload-sub { font-size: 14px; color: var(--muted); max-width: 680px; margin: 0 auto 20px; line-height: 1.6; }
+  .feature-chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+  .chip {
+    font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 999px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+  }
+
+  /* 按钮体系 */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border: none; border-radius: 12px; padding: 11px 22px;
+    font-size: 14px; font-weight: 700; cursor: pointer; transition: all .18s;
+    font-family: inherit;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7, #38bdf8);
+    color: #031527; box-shadow: 0 8px 22px rgba(56, 189, 248, 0.32);
+  }
+  .btn-primary:hover { filter: brightness(1.06); box-shadow: 0 10px 26px rgba(56, 189, 248, 0.45); }
+  .btn-green {
+    background: linear-gradient(135deg, #059669, #34d399);
+    color: #021f15; box-shadow: 0 8px 22px rgba(52, 211, 153, 0.30);
+  }
+  .btn-green:hover { filter: brightness(1.06); box-shadow: 0 10px 26px rgba(52, 211, 153, 0.45); }
+  .btn-ghost {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+  }
+  .btn-ghost:hover { border-color: var(--border-hi); color: var(--text); }
+  .btn-sm { padding: 7px 14px; font-size: 13px; border-radius: 9px; }
+
+  /* 加载进度条卡片 */
+  .loading-card {
+    display: none; text-align: center; padding: 34px 24px;
+    background: var(--surface); border: 1px solid var(--border-hi);
+    border-radius: 20px; margin-bottom: 22px; box-shadow: var(--shadow);
+  }
+  .bar-track {
+    width: 380px; max-width: 90%; height: 9px; background: var(--surface-2);
+    border-radius: 99px; margin: 16px auto 12px; overflow: hidden;
+  }
+  .bar-glow {
+    width: 55%; height: 100%; border-radius: 99px;
+    background: linear-gradient(90deg, #0284c7, #38bdf8, #34d399);
+    animation: slide-bar 1.15s infinite ease-in-out;
+  }
+  @keyframes slide-bar { 0% { transform: translateX(-80%); } 100% { transform: translateX(210%); } }
+
+  /* KPI 指标卡片 */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .stat-card {
+    position: relative; overflow: hidden;
+    background: var(--surface); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 16px; padding: 16px 20px;
+    box-shadow: var(--shadow); transition: .2s;
+  }
+  .stat-card:hover { transform: translateY(-2px); border-color: var(--border-hi); }
+  .stat-card::after {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: var(--bar-c, linear-gradient(90deg, #0284c7, #38bdf8));
+  }
+  .stat-k { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 8px; }
+  .stat-v { font-size: 28px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+
+  /* 工具条与分页 */
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    margin-bottom: 16px; padding: 12px 16px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  }
+  .page-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .p-tab {
+    padding: 7px 14px; border-radius: 10px; font-size: 13px; font-weight: 700;
+    background: var(--surface-2); color: var(--muted); cursor: pointer; border: 1px solid transparent;
+    transition: .15s;
+  }
+  .p-tab.on { background: rgba(56, 189, 248, 0.16); color: var(--accent); border-color: rgba(56, 189, 248, 0.5); }
+
+  /* PDF 左右对照双栏 */
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .pane {
+    background: var(--surface); backdrop-filter: blur(16px);
+    border: 1px solid var(--border); border-radius: 18px; overflow: hidden;
+    box-shadow: var(--shadow); display: flex; flex-direction: column;
+  }
+  .pane-h {
+    padding: 13px 18px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800;
+  }
+  .pill-red { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(239, 68, 68, 0.15); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.3); }
+  .pill-green { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(16, 185, 129, 0.15); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+  .img-wrap { padding: 18px; background: var(--input-bg); max-height: 560px; overflow: auto; text-align: center; }
+  .img-wrap img { max-width: 100%; border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+  textarea.editor {
+    width: 100%; min-height: 560px; background: var(--input-bg); color: var(--text);
+    border: none; padding: 20px 22px; font-size: 15px; line-height: 1.9;
+    resize: vertical; outline: none; font-family: "Microsoft YaHei", sans-serif;
+  }
+
+  /* 发票报销高级表格 */
+  .table-card {
+    background: var(--surface); backdrop-filter: blur(16px);
+    border: 1px solid var(--border); border-radius: 18px; overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    background: var(--surface-2); color: var(--text-2); font-weight: 800;
+    text-align: left; padding: 14px 12px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  tbody tr { transition: background .15s; }
+  tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--border); color: var(--text); }
+  td input {
+    width: 100%; min-width: 82px; background: transparent; border: 1px solid transparent;
+    color: var(--text); padding: 6px 8px; border-radius: 8px; font-size: 13px; font-family: inherit;
+    transition: .15s;
+  }
+  td input:hover { border-color: var(--border); }
+  td input:focus { outline: none; border-color: var(--accent); background: var(--input-bg); }
+  td input.num { text-align: right; font-weight: 800; color: var(--green); font-variant-numeric: tabular-nums; }
+  .del-btn {
+    background: transparent; border: none; color: var(--muted); cursor: pointer;
+    padding: 5px 8px; border-radius: 6px; font-size: 13px; transition: .15s;
+  }
+  .del-btn:hover { background: rgba(239, 68, 68, 0.15); color: var(--red); }
+
+  .hidden { display: none !important; }
+  .toast {
+    position: fixed; bottom: 28px; right: 28px; z-index: 99;
+    background: linear-gradient(135deg, #059669, #10b981); color: #fff;
+    padding: 12px 22px; border-radius: 14px; font-size: 14px; font-weight: 700;
+    box-shadow: 0 12px 32px rgba(5, 150, 105, 0.4);
+  }
+  @media (max-width: 960px) {
+    .stats-grid { grid-template-columns: repeat(2, 1fr); }
+    .compare-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- 顶部导航 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">OCR</div>
+      <div>
+        <div class="brand-title">本地离线 OCR 办公工作台 <span class="ver-pill">v2.0</span></div>
+        <div class="brand-sub">纯本地 ONNX Runtime 推理 · 断网可用 · 零云端上传</div>
+      </div>
+    </div>
+
+    <div class="nav-tabs">
+      <div class="nav-tab on" id="navPdf" onclick="switchMode('pdf')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        PDF 转可编辑 Word
+      </div>
+      <div class="nav-tab" id="navInv" onclick="switchMode('inv')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>
+        批量发票转 Excel
+      </div>
+    </div>
+
+    <div class="top-right">
+      <div class="status-pill" id="engineBadge"><span class="pulse-dot"></span> ONNX 离线就绪</div>
+      <button class="icon-btn" id="themeBtn" title="切换暗色/亮色主题" onclick="toggleTheme()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== 模式 1：PDF 转 Word ==================== -->
+  <section id="secPdf">
+    <div class="upload-card" id="dropPdf" onclick="document.getElementById('pdfInput').click()">
+      <input type="file" id="pdfInput" accept=".pdf,.png,.jpg,.jpeg" class="hidden">
+      <div class="upload-icon">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="upload-title">拖入扫描版 PDF 或照片，秒变可编辑 Word 文档</div>
+      <div class="upload-sub">支持多页纯图片 PDF / 合同扫描件 / 手机拍照资料 · 自动按坐标分行还原标题与段落</div>
+      <div class="feature-chips">
+        <span class="chip">✓ 100% 本地离线</span>
+        <span class="chip">✓ Intel / AMD 全平台通用</span>
+        <span class="chip">✓ 左右对照在线改字</span>
+        <span class="chip">✓ 一键导出 .docx</span>
+      </div>
+      <button class="btn btn-primary" type="button">选择本地 PDF / 图片文件</button>
+    </div>
+
+    <div class="loading-card" id="pdfLoading">
+      <div style="font-size:17px;font-weight:800;color:var(--accent)" id="pdfLoadTxt">正在本地离线识别...</div>
+      <div class="bar-track"><div id="pdfBarFill" style="width:6%;height:100%;border-radius:99px;background:linear-gradient(90deg,#0284c7,#38bdf8,#34d399);transition:width .25s ease"></div></div>
+      <div style="font-size:13px;color:var(--muted)" id="pdfLoadSub">全程运行在你的电脑本地，文件不会上传到任何服务器</div>
+    </div>
+
+    <div id="pdfResult" class="hidden">
+      <div class="stats-grid">
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#0284c7,#38bdf8)"><div class="stat-k">识别页数</div><div class="stat-v" style="color:var(--accent)" id="stPages">0 页</div></div>
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#6366f1,#818cf8)"><div class="stat-k">提取字数</div><div class="stat-v" id="stChars">0 字</div></div>
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#059669,#34d399)"><div class="stat-k">平均置信度</div><div class="stat-v" style="color:var(--green)" id="stConf">99.0%</div></div>
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#d97706,#fbbf24)"><div class="stat-k">本地总耗时</div><div class="stat-v" style="color:var(--gold)" id="stTime">0.0s</div></div>
+      </div>
+
+      <div class="toolbar">
+        <div class="page-tabs" id="pageTabs"></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" onclick="copyText()">复制当前页文字</button>
+          <button class="btn btn-green btn-sm" onclick="downloadDocx()">一键导出可编辑 Word (.docx)</button>
+        </div>
+      </div>
+
+      <div class="compare-grid">
+        <div class="pane">
+          <div class="pane-h"><span>左侧：扫描版原件（纯图片）</span><span class="pill-red">无法选字</span></div>
+          <div class="img-wrap"><img id="origImg" src="" alt="扫描原件"></div>
+        </div>
+        <div class="pane">
+          <div class="pane-h"><span>右侧：离线 OCR 识别文本（可直接改字校对）</span><span class="pill-green">可自由编辑</span></div>
+          <textarea class="editor" id="textEditor" spellcheck="false"></textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 模式 2：批量发票转 Excel ==================== -->
+  <section id="secInv" class="hidden">
+    <div class="upload-card" id="dropInv" onclick="document.getElementById('invInput').click()">
+      <input type="file" id="invInput" accept=".pdf,.png,.jpg,.jpeg" multiple class="hidden">
+      <div class="upload-icon" style="color:var(--green);border-color:rgba(52,211,153,0.45);background:linear-gradient(135deg,rgba(5,150,105,0.2),rgba(56,189,248,0.18))">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+      </div>
+      <div class="upload-title">批量拖入多张电子发票 PDF / 照片，3 秒自动汇总 Excel 报销表</div>
+      <div class="upload-sub">自动提取：开票日期 · 发票号码 · 销售方 · 费用项目 · 不含税金额 · 税额 · 价税合计</div>
+      <div class="feature-chips">
+        <span class="chip">✓ 支持一次多选批量识别</span>
+        <span class="chip">✓ 表格行内直接修改核对</span>
+        <span class="chip">✓ 自动生成 SUM 合计公式</span>
+        <span class="chip">✓ 纯本地财务零泄密</span>
+      </div>
+      <button class="btn btn-green" type="button">批量选择多张发票文件（可多选）</button>
+    </div>
+
+    <div class="loading-card" id="invLoading">
+      <div style="font-size:17px;font-weight:800;color:var(--green)" id="invLoadTxt">正在批量离线识别发票字段...</div>
+      <div class="bar-track"><div class="bar-glow"></div></div>
+      <div style="font-size:13px;color:var(--muted)">正在使用本地 ONNX Runtime 逐张解析发票号、日期与价税合计</div>
+    </div>
+
+    <div id="invResult" class="hidden">
+      <div class="stats-grid">
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#0284c7,#38bdf8)"><div class="stat-k">已识别发票数</div><div class="stat-v" style="color:var(--accent)" id="invCount">0 张</div></div>
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#059669,#34d399)"><div class="stat-k">报销价税合计</div><div class="stat-v" style="color:var(--green)" id="invTotal">¥0.00</div></div>
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#6366f1,#818cf8)"><div class="stat-k">税额合计</div><div class="stat-v" id="invTax">¥0.00</div></div>
+        <div class="stat-card" style="--bar-c:linear-gradient(90deg,#d97706,#fbbf24)"><div class="stat-k">本地批量耗时</div><div class="stat-v" style="color:var(--gold)" id="invTime">0.0s</div></div>
+      </div>
+
+      <div class="toolbar">
+        <div style="font-size:13px;color:var(--muted)">点击下方表格任意单元格即可直接修改，顶部合计实时重算，导出文件自带 Excel SUM 公式。</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" onclick="clearInvoices()">清空列表</button>
+          <button class="btn btn-green btn-sm" onclick="downloadExcel()">一键导出 Excel 报销汇总表 (.xlsx)</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:52px;text-align:center">#</th>
+                <th>文件名</th>
+                <th style="width:125px">开票日期</th>
+                <th style="width:195px">发票号码</th>
+                <th>销售方名称</th>
+                <th>费用项目</th>
+                <th style="width:115px;text-align:right">不含税金额</th>
+                <th style="width:98px;text-align:right">税额</th>
+                <th style="width:115px;text-align:right">价税合计</th>
+                <th style="width:52px;text-align:center">操作</th>
+              </tr>
+            </thead>
+            <tbody id="invTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast hidden" id="toast"></div>
+
+<script>
+let pdfState = { fileId: null, filename: '', pages: [], curIdx: -1 };
+let invRows = [];
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  setTimeout(() => t.classList.add('hidden'), 2600);
+}
+
+function toggleTheme() {
+  const root = document.documentElement;
+  root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+}
+
+function switchMode(m) {
+  document.getElementById('navPdf').classList.toggle('on', m === 'pdf');
+  document.getElementById('navInv').classList.toggle('on', m === 'inv');
+  document.getElementById('secPdf').classList.toggle('hidden', m !== 'pdf');
+  document.getElementById('secInv').classList.toggle('hidden', m !== 'inv');
+}
+
+fetch('/api/health').then(r => r.json()).then(r => {
+  if (r.ocr && r.ocr.ok) {
+    document.getElementById('engineBadge').innerHTML = `<span class="pulse-dot"></span> ONNX 离线就绪`;
+  }
+}).catch(() => {});
+
+// ---- PDF 转 Word ----
+const dzPdf = document.getElementById('dropPdf');
+dzPdf.addEventListener('dragover', e => { e.preventDefault(); dzPdf.classList.add('drag'); });
+dzPdf.addEventListener('dragleave', () => dzPdf.classList.remove('drag'));
+dzPdf.addEventListener('drop', e => { e.preventDefault(); dzPdf.classList.remove('drag'); if (e.dataTransfer.files.length) handlePdf(e.dataTransfer.files[0]); });
+document.getElementById('pdfInput').addEventListener('change', e => { if (e.target.files.length) handlePdf(e.target.files[0]); });
+
+function handlePdf(file) {
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const bar = document.getElementById('pdfBarFill');
+    const txt = document.getElementById('pdfLoadTxt');
+    const sub = document.getElementById('pdfLoadSub');
+    bar.style.width = '5%';
+    txt.textContent = `正在读取「${file.name}」...`;
+    sub.textContent = '支持电子 PDF 毫秒直读 / 扫描件极速离线 OCR';
+    document.getElementById('pdfLoading').style.display = 'block';
+    document.getElementById('pdfResult').classList.add('hidden');
+    const tStart = Date.now();
+    try {
+      const startResp = await fetch('/api/convert_async', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, data: reader.result })
+      }).then(x => x.json());
+      if (!startResp.ok) throw new Error(startResp.error || '提交任务失败');
+      const jid = startResp.job_id;
+      while (true) {
+        await new Promise(r => setTimeout(r, 350));
+        const st = await fetch('/api/job/' + jid).then(x => x.json());
+        const sec = ((Date.now() - tStart) / 1000).toFixed(1);
+        if (st.status === 'running') {
+          const pct = Math.max(8, Math.min(98, Math.round((st.done / Math.max(1, st.total)) * 100)));
+          bar.style.width = pct + '%';
+          txt.textContent = st.stage || `正在识别第 ${st.done}/${st.total} 页...`;
+          sub.textContent = `已完成 ${st.done} / ${st.total} 页（${pct}%）· 已耗时 ${sec}s`;
+          continue;
+        }
+        if (st.status === 'error') throw new Error(st.error || '识别失败');
+        if (st.status === 'done') {
+          bar.style.width = '100%';
+          const resp = st.result;
+          pdfState = { fileId: resp.file_id, filename: resp.filename, pages: resp.pages, curIdx: -1 };
+          document.getElementById('stPages').textContent = resp.stats.page_count + ' 页';
+          document.getElementById('stChars').textContent = resp.stats.total_chars + ' 字';
+          document.getElementById('stConf').textContent = resp.stats.avg_conf + '%';
+          document.getElementById('stTime').textContent = resp.stats.elapsed_sec + 's';
+          selectPage(0);
+          document.getElementById('pdfResult').classList.remove('hidden');
+          showToast(`识别完成！本地总耗时 ${resp.stats.elapsed_sec} 秒`);
+          break;
+        }
+      }
+    } catch (err) { alert('识别出错：' + err.message); }
+    finally { document.getElementById('pdfLoading').style.display = 'none'; }
+  };
+  reader.readAsDataURL(file);
+}
+
+function renderTabs() {
+  const wrap = document.getElementById('pageTabs');
+  wrap.innerHTML = '';
+  pdfState.pages.forEach((p, idx) => {
+    const b = document.createElement('div');
+    b.className = 'p-tab' + (idx === pdfState.curIdx ? ' on' : '');
+    b.textContent = `第 ${p.page} 页 · ${p.ms}ms`;
+    b.onclick = () => selectPage(idx);
+    wrap.appendChild(b);
+  });
+}
+
+function selectPage(idx) {
+  if (pdfState.curIdx >= 0 && idx !== pdfState.curIdx && pdfState.pages[pdfState.curIdx]) {
+    pdfState.pages[pdfState.curIdx].text = document.getElementById('textEditor').value;
+  }
+  pdfState.curIdx = idx;
+  const p = pdfState.pages[idx];
+  document.getElementById('origImg').src = p.preview;
+  document.getElementById('textEditor').value = p.text;
+  renderTabs();
+}
+
+function copyText() {
+  navigator.clipboard.writeText(document.getElementById('textEditor').value);
+  showToast('已复制当前页文字到剪贴板');
+}
+
+async function downloadDocx() {
+  if (pdfState.curIdx >= 0 && pdfState.pages[pdfState.curIdx]) {
+    pdfState.pages[pdfState.curIdx].text = document.getElementById('textEditor').value;
+  }
+  const resp = await fetch('/api/export_docx', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pages: pdfState.pages.map(p => p.text) })
+  }).then(x => x.json());
+  if (resp.ok) {
+    const a = document.createElement('a');
+    a.href = '/api/download/' + resp.file_id;
+    a.download = pdfState.filename || '离线OCR识别结果.docx';
+    a.click();
+    showToast('已导出可编辑 Word 文档 (.docx)！');
+  }
+}
+
+// ---- 批量发票转 Excel ----
+const dzInv = document.getElementById('dropInv');
+dzInv.addEventListener('dragover', e => { e.preventDefault(); dzInv.classList.add('drag'); });
+dzInv.addEventListener('dragleave', () => dzInv.classList.remove('drag'));
+dzInv.addEventListener('drop', e => { e.preventDefault(); dzInv.classList.remove('drag'); if (e.dataTransfer.files.length) handleInvoices(e.dataTransfer.files); });
+document.getElementById('invInput').addEventListener('change', e => { if (e.target.files.length) handleInvoices(e.target.files); });
+
+function readAsDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve({ filename: file.name, data: r.result });
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+async function handleInvoices(fileList) {
+  const arr = Array.from(fileList);
+  document.getElementById('invLoading').style.display = 'block';
+  document.getElementById('invLoadTxt').textContent = `正在批量离线识别 ${arr.length} 张发票并提取报销字段...`;
+  try {
+    const files = await Promise.all(arr.map(readAsDataURL));
+    const resp = await fetch('/api/invoice_batch', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files })
+    }).then(x => x.json());
+    if (!resp.ok) throw new Error(resp.error || '批量识别失败');
+    invRows = invRows.concat(resp.rows);
+    renderInvTable();
+    document.getElementById('invTime').textContent = resp.stats.elapsed_sec + 's';
+    document.getElementById('invResult').classList.remove('hidden');
+    showToast(`批量识别完成！新增 ${resp.stats.count} 张发票，耗时 ${resp.stats.elapsed_sec}s`);
+  } catch (err) { alert('发票识别出错：' + err.message); }
+  finally { document.getElementById('invLoading').style.display = 'none'; }
+}
+
+function clearInvoices() {
+  invRows = [];
+  document.getElementById('invResult').classList.add('hidden');
+  showToast('已清空发票列表');
+}
+
+function updateInvStats() {
+  const tot = invRows.reduce((s, r) => s + (parseFloat(r.total) || 0), 0);
+  const tax = invRows.reduce((s, r) => s + (parseFloat(r.tax) || 0), 0);
+  document.getElementById('invCount').textContent = invRows.length + ' 张';
+  document.getElementById('invTotal').textContent = '¥' + tot.toFixed(2);
+  document.getElementById('invTax').textContent = '¥' + tax.toFixed(2);
+}
+
+function renderInvTable() {
+  const tb = document.getElementById('invTbody');
+  tb.innerHTML = '';
+  invRows.forEach((r, idx) => {
+    const tr = document.createElement('tr');
+    const fields = [
+      ['date', false], ['invoice_no', false], ['seller', false], ['item', false],
+      ['amount', true], ['tax', true], ['total', true]
+    ];
+    tr.innerHTML = `<td style="text-align:center;color:var(--muted);font-weight:700">${idx + 1}</td><td style="white-space:nowrap;font-weight:600">${r.filename}</td>`;
+    fields.forEach(([k, isNum]) => {
+      const td = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.value = isNum ? Number(r[k] || 0).toFixed(2) : (r[k] || '');
+      if (isNum) inp.className = 'num';
+      inp.oninput = () => {
+        invRows[idx][k] = isNum ? (parseFloat(inp.value) || 0) : inp.value;
+        if (isNum) updateInvStats();
+      };
+      td.appendChild(inp);
+      tr.appendChild(td);
+    });
+    const tdDel = document.createElement('td');
+    tdDel.style.textAlign = 'center';
+    const btn = document.createElement('button');
+    btn.className = 'del-btn';
+    btn.title = '删除此行';
+    btn.textContent = '✕';
+    btn.onclick = () => { invRows.splice(idx, 1); renderInvTable(); };
+    tdDel.appendChild(btn);
+    tr.appendChild(tdDel);
+    tb.appendChild(tr);
+  });
+  updateInvStats();
+}
+
+async function downloadExcel() {
+  const resp = await fetch('/api/export_excel', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rows: invRows })
+  }).then(x => x.json());
+  if (resp.ok) {
+    const a = document.createElement('a');
+    a.href = '/api/download_excel/' + resp.file_id;
+    a.download = '离线批量发票报销汇总表.xlsx';
+    a.click();
+    showToast('已导出 Excel 报销汇总表 (.xlsx)！');
+  }
+}
+</script>
+</body>
+</html>
